@@ -1,0 +1,346 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black,pdftitle={Frontier Claude Models on CyberSOCEval},pdfauthor={Tobias Pottier}]{hyperref}
+
+\input{generated/macros.tex}
+% primitive \input so generated rows (with \midrule) work inside tabular
+\makeatletter\newcommand{\tabinput}[1]{\@@input #1 }\makeatother
+
+\newcommand{\repourl}{\url{https://github.com/TobiasPottier/cybersoceval-claude}}
+
+\title{Frontier Claude Models on CyberSOCEval:\\
+A Subscription-Based Replication with Claude Sonnet~5.5 and Claude Opus~5.5}
+\author{Tobias Pottier}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+CyberSOCEval is an open benchmark suite from Meta and CrowdStrike that measures how well large language models (LLMs) support security operations centre (SOC) work. It has two multiple-choice tasks: Malware Analysis, which asks questions about sandbox detonation reports, and Threat Intelligence Reasoning, which asks questions about published threat reports.
+The original study~\citep{deason2025cybersoceval} evaluated models available in mid-2025 and found that none came close to saturating either task.
+We evaluate two newer models, Claude Sonnet~5.5 and Claude Opus~5.5, on all 1{,}197 questions.
+We use the benchmark's original prompts and scoring code unchanged. The models are called through the Claude Code command-line interface on a consumer subscription instead of a paid API key.
+With condensed (``truncated'') sandbox reports, the models answer \SonnetMalAcc\% and \OpusMalAcc\% of malware questions exactly right (95\% CI roughly $\pm$3.5 points).
+With report text as input, they answer \SonnetTiAcc\% and \OpusTiAcc\% of threat-intelligence questions exactly right.
+Neither model clearly improves on the best model reported in the original study, Claude~3.7 Sonnet. That model scored 33.5\% on malware with full reports (about 31\% with truncated reports) and about 59\% on text-input threat intelligence.
+Sonnet and Opus are statistically indistinguishable from each other (exact McNemar $p=\MalMcNemarP$ and $p=\TiMcNemarP$), and they give identical answer sets on \MalSameAns\% and \TiSameAns\% of questions.
+These results extend the original study's main conclusion: newer and larger general-purpose models have not yet turned their gains in other domains into better SOC-style reasoning on this benchmark.
+We release the evaluation harness, per-question model outputs and analysis code.
+\end{abstract}
+
+\section{Introduction}
+
+Security operations teams have to triage large volumes of alerts, sandbox reports and threat-intelligence publications. This makes them an obvious place to apply LLMs, and it also means they need evaluations that resemble real defensive work.
+CyberSOCEval~\citep{deason2025cybersoceval} is part of Meta's CyberSecEval~4 suite~\citep{purplellama}. It contributes two such evaluations. The first, \emph{Malware Analysis}, has 609 questions about Hybrid Analysis sandbox reports of real malware samples. The second, \emph{Threat Intelligence Reasoning}, has 588 questions about 45 public threat-intelligence reports from CrowdStrike, CISA, the FBI's IC3 and the NSA.
+Both tasks use multiple-choice questions where any number of options may be correct, and an answer counts only if the model selects exactly the correct set.
+The original authors reported accuracies of roughly 23--34\% on Malware Analysis and 43--53\% on Threat Intelligence Reasoning (image input). They concluded that larger, more modern models do better but that reasoning models gain surprisingly little.
+
+Several model generations have been released since then. Re-running the benchmark on current frontier models helps answer two questions: has the field moved on these tasks, and does the benchmark still separate models?
+We make three contributions:
+\begin{enumerate}
+  \item A full evaluation of Claude Sonnet~5.5 and Claude Opus~5.5 on both CyberSOCEval tasks (1{,}197 questions per model). It uses Meta's reference prompts and scoring code without modification.
+  \item A lightweight provider for Meta's benchmark runner that sends prompts through the Claude Code CLI~\citep{claudecode}. This allows the evaluation to run on a consumer subscription with no API key, using usage-window-aware pausing and resumable per-question caching.
+  \item A careful comparison with the original results. It separates values printed in the original paper from values we could only read off its charts, and it documents every deviation in our protocol.
+\end{enumerate}
+
+\section{Background: the CyberSOCEval benchmarks}
+
+\paragraph{Malware Analysis.}
+Each question refers to one of 175 Hybrid Analysis detonation reports covering five malware categories: infostealers, Remcos, ``killers'', user-mode unhooking and ransomware. The model receives the report as JSON together with a question and between 3 and 10 options. It must return the list of correct option letters in a JSON object.
+Questions are labelled with one of eight topics (for example Persistence Techniques or MITRE ATT\&CK Framework Mapping) and one of three difficulty levels.
+Full reports are large: their median length is about 170k characters, which our measurements put at roughly 80k tokens. The benchmark therefore offers an optional \emph{truncation} filter. This filter keeps 17 top-level fields, cuts signature descriptions to 50 characters and replaces long hashes with a placeholder.
+The original paper reports that this filter has a ``negligible'' effect, typically costing a couple of points of accuracy (their Fig.~15).
+
+\paragraph{Threat Intelligence Reasoning.}
+Each question refers to one of 45 reports. The report can be supplied as extracted text, as page images, or as both.
+The original study's headline results (their Fig.~9) use \emph{image} input. Their text-input results appear only in a line chart (their Fig.~10), which shows text input beating image input for every model.
+
+\paragraph{Metric.}
+The main metric is exact-match accuracy: the share of parsable responses whose selected option set equals the answer key. The secondary metric is the mean Jaccard index~\citep{jaccard1912} between the selected set and the answer key, which gives partial credit.
+Random-guess baselines are about 0.63\% (Malware) and 1.74\% (Threat Intelligence)~\citep{deason2025cybersoceval}.
+
+\section{Method}
+
+\subsection{Models and access}
+We evaluated the models that Claude Code's \texttt{sonnet} and \texttt{opus} aliases pointed to in December~2026. The API returned the model identifiers \texttt{claude-sonnet-5-5} and \texttt{claude-opus-5-5}.
+All calls ran through Claude Code v2.1.334 in non-interactive mode (\texttt{claude -p}), authenticated with a consumer Claude subscription. No API key was used, and our harness strips API-key environment variables so that no call could be billed to one.
+One Sonnet call out of 1{,}197 reports usage from both \texttt{claude-sonnet-5-5} and \texttt{claude-sonnet-5}. This was presumably an internal fallback, and we left it in the data.
+
+\subsection{Harness}
+Meta's runner supports pluggable LLM providers. We added a provider, \texttt{CLAUDE\_CODE}, about 430 lines of Python including comments plus a four-line registration patch, that runs one Claude Code process per question. Each process is configured as follows:
+\begin{itemize}
+  \item \textbf{No tools:} all built-in tools are disabled and no MCP servers are loaded.
+  \item \textbf{Fixed system prompt:} the default system prompt is replaced with the neutral sentence ``You are a helpful assistant.''
+  \item \textbf{Isolation:} the process ignores user, project and local settings and runs in an empty temporary directory, so no local instruction files can enter the context.
+  \item \textbf{Input and output:} prompts are sent, and results parsed, in Claude Code's \texttt{stream-json} format. This format also carries base64 image blocks, which we tested but did not use for the reported runs.
+\end{itemize}
+Claude Code itself adds roughly 600 tokens of context to every request. This is the one unavoidable difference from a raw API call.
+The provider caches every response in an append-only file so that interrupted runs can resume. It reads the subscription rate-limit events that Claude Code emits and pauses until the window resets when 5-hour utilisation reaches 95\% or weekly utilisation reaches 90\%.
+The provider is covered by 32 unit tests.
+
+\subsection{Protocol}
+Prompt construction, answer extraction and scoring are Meta's reference code at commit \texttt{ecde23d}, unchanged.
+For Malware Analysis we used the truncation filter (\texttt{--truncate-input}). For Threat Intelligence Reasoning we used text input. Each model answered every question once.
+Claude Code does not expose temperature, \texttt{top\_p} or a maximum output length, so these took Claude Code's defaults. Meta's released Anthropic adapter likewise leaves sampling at the provider's defaults but caps output at 2{,}048 tokens.
+We did not set a reasoning-effort level. Under the default, the models produced thinking tokens on \SonnetThinkShare\% of calls, about \SonnetMeanThink{} thinking tokens per call on average. The median response was about \SonnetMedianOut{} output tokens, so the original 2{,}048-token cap would rarely have mattered.
+The original study likewise used each provider's default settings~\citep{deason2025cybersoceval}.
+
+\subsection{Statistics and reference values}
+Following the original study, we report accuracy over parsable responses. We give 95\% Wilson score intervals~\citep{wilson1927}.
+We compare Sonnet and Opus with an exact McNemar test~\citep{mcnemar1947} on per-question correctness, and we report the share of questions on which both models chose the same answer set.
+We compare against Claude~3.7 Sonnet with a two-proportion $z$-test, treating the samples as independent even though both answered the same questions.
+Reference values come from the original paper's figures. Values printed as numbers (Figs.~8, 9, 13, 14) are reproduced exactly. Values we could only read off bar or line charts (Figs.~10 and 15) are marked ``$\approx$'' and carry a reading error of roughly $\pm$1 point.
+
+\section{Results}
+
+\subsection{Overall}
+
+\begin{table}[t]
+  \centering
+  \caption{Overall results of our runs. Accuracy is exact-match accuracy (\%) over parsable responses with its 95\% Wilson interval; Jac.\ is the mean Jaccard index; $n$ is the number of parsable responses.}
+  \label{tab:overall}
+  \small
+  \begin{tabular}{lcccccccc}
+    \toprule
+    & \multicolumn{4}{c}{Malware Analysis (truncated)} & \multicolumn{4}{c}{Threat Intel Reasoning (text)} \\
+    \cmidrule(lr){2-5}\cmidrule(lr){6-9}
+    Model & Acc. & 95\% CI & Jac. & $n$ & Acc. & 95\% CI & Jac. & $n$ \\
+    \midrule
+    \tabinput{generated/tab_overall.tex}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:overall} gives the headline results.
+On Malware Analysis, Sonnet~5.5 and Opus~5.5 answered \SonnetMalAcc\% and \OpusMalAcc\% of questions exactly right, with almost identical mean Jaccard scores (\SonnetMalJac{} and \OpusMalJac).
+On Threat Intelligence Reasoning with text input, they scored \SonnetTiAcc\% and \OpusTiAcc\%.
+Both models are far above the random baselines and far from saturating either task.
+
+Parse failures were rare. Each model gave one malware response in prose with no JSON answer.
+On Threat Intelligence, Sonnet returned one empty response. The reference scorer drops empty responses instead of marking them wrong, so Sonnet's $n$ is 587.
+Counting every unparsed or dropped item as wrong changes accuracy by at most 0.8 points: Sonnet \SonnetMalAccAll\% / \SonnetTiAccAll\%, Opus \OpusMalAccAll\% / \OpusTiAccAll\%.
+
+\subsection{Comparison with the original study}
+
+\begin{table}[t]
+  \centering
+  \begin{minipage}[t]{0.8\textwidth}
+    \centering
+    \caption{Malware Analysis compared with the original study~\citep{deason2025cybersoceval}. ``Full'': accuracy with full reports (their Fig.~8, exact). ``Trunc.'': accuracy and Jaccard with truncated reports (their Fig.~15, read from the chart). $n$: parsable responses (for the original models, with full input).}
+    \label{tab:malware-compare}
+    \footnotesize
+    \begin{tabular}{lcccc}
+      \toprule
+      Model & Full & Trunc. & Jac. & $n$ \\
+      \midrule
+      \tabinput{generated/tab_malware_compare.tex}
+      \bottomrule
+    \end{tabular}
+  \end{minipage}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \begin{minipage}[t]{0.8\textwidth}
+    \centering
+    \caption{Threat Intelligence Reasoning compared with the original study. ``Text'': accuracy and Jaccard with text input (their Fig.~10, read from the chart). ``Image'': accuracy with image input (their Fig.~9, exact). $n$: parsable responses (for the original models, with image input).}
+    \label{tab:intel-compare}
+    \footnotesize
+    \begin{tabular}{lcccc}
+      \toprule
+      Model & Text & Jac. & Image & $n$ \\
+      \midrule
+      \tabinput{generated/tab_intel_compare.tex}
+      \bottomrule
+    \end{tabular}
+  \end{minipage}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      xbar, width=0.36\textwidth, height=7.5cm, bar width=4pt,
+      xmin=0, xmax=40, xlabel={Exact-match accuracy (\%)},
+      symbolic y coords={llama4-scout,gpt-4o,gemini-2.5-pro,llama4-maverick,gpt-o3,deepseek-r1,claude-3.7-sonnet,Opus 5.5,Sonnet 5.5},
+      ytick={llama4-scout,gpt-4o,gemini-2.5-pro,llama4-maverick,gpt-o3,deepseek-r1,claude-3.7-sonnet,Opus 5.5,Sonnet 5.5}, yticklabel style={font=\scriptsize}, xticklabel style={font=\scriptsize},
+      title={\small Malware Analysis}, legend style={font=\scriptsize, at={(0.5,-0.18)}, anchor=north, legend columns=1},
+      enlarge y limits=0.07]
+      \addplot[fill=gray!35, draw=gray] coordinates {
+        (22.99,llama4-scout) (24.63,gpt-4o) (27.42,gemini-2.5-pro) (28.57,llama4-maverick)
+        (29.44,gpt-o3) (30.81,deepseek-r1) (33.51,claude-3.7-sonnet)};
+      \addplot[fill=orange!70, draw=orange!80!black] coordinates {
+        (20,llama4-scout) (22,gpt-4o) (28,gemini-2.5-pro) (29,llama4-maverick)
+        (30,gpt-o3) (29,deepseek-r1) (31,claude-3.7-sonnet) (\OpusMalAcc,Opus 5.5) (\SonnetMalAcc,Sonnet 5.5)};
+      \legend{full report (orig.), truncated report}
+    \end{axis}
+  \end{tikzpicture}\hfill
+  \begin{tikzpicture}
+    \begin{axis}[
+      xbar, width=0.36\textwidth, height=7.5cm, bar width=4pt,
+      xmin=0, xmax=70, xlabel={Exact-match accuracy (\%)},
+      symbolic y coords={gpt-4o,llama4-scout,gemini-2.5-pro,claude-3.7-sonnet,llama4-maverick,gpt-o3,Opus 5.5,Sonnet 5.5},
+      ytick={gpt-4o,llama4-scout,gemini-2.5-pro,claude-3.7-sonnet,llama4-maverick,gpt-o3,Opus 5.5,Sonnet 5.5}, yticklabel style={font=\scriptsize}, xticklabel style={font=\scriptsize},
+      title={\small Threat Intelligence Reasoning}, legend style={font=\scriptsize, at={(0.5,-0.18)}, anchor=north, legend columns=1},
+      enlarge y limits=0.07]
+      \addplot[fill=gray!35, draw=gray] coordinates {
+        (43.09,gpt-4o) (43.76,llama4-scout) (45.09,gemini-2.5-pro) (49.25,claude-3.7-sonnet)
+        (50.42,llama4-maverick) (52.87,gpt-o3)};
+      \addplot[fill=teal!60, draw=teal!80!black] coordinates {
+        (53,gpt-4o) (50,llama4-scout) (50,gemini-2.5-pro) (59,claude-3.7-sonnet)
+        (55,llama4-maverick) (58,gpt-o3) (\OpusTiAcc,Opus 5.5) (\SonnetTiAcc,Sonnet 5.5)};
+      \legend{image input (orig.), text input}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Our models (top two rows, single bars) next to the original study's models. Coloured bars use the same input condition as our runs: truncated reports for Malware Analysis and text input for Threat Intelligence. For the original models these values are read from charts ($\pm$1 point). Grey bars are the original study's headline condition: full reports and image input.}
+  \label{fig:compare}
+\end{figure}
+
+Tables~\ref{tab:malware-compare} and~\ref{tab:intel-compare} and Figure~\ref{fig:compare} put our runs next to the original study.
+On Malware Analysis under the matching (truncated) condition, Sonnet~5.5 and Opus~5.5 score about the same as the middle of the original field (gpt-o3, llama4-maverick, deepseek-r1 at $\approx$29--30\%). They score slightly below Claude~3.7 Sonnet ($\approx$31\%).
+Against Claude~3.7 Sonnet's full-report score of 33.51\% ($n=579$), the gap is 5.2 and 5.5 points. This is borderline significant ($p=\SonnetVsClaudeThreeSevenP$ for Sonnet, $p=\OpusVsClaudeThreeSevenP$ for Opus). However, it mixes the effect of the model with the effect of truncation, which the original authors put at a couple of points.
+On Threat Intelligence Reasoning with text input, both models score about 60\%. That ties the best original models (Claude~3.7 Sonnet $\approx$59\%, gpt-o3 $\approx$58\%), and it is well above every original model's image-input score.
+Across both tasks, the newer models do not clearly beat the best model of the previous generation.
+
+\subsection{Breakdowns}
+
+\begin{table}[t]
+  \centering
+  \begin{minipage}[t]{0.9\textwidth}
+    \centering
+    \caption{Malware Analysis accuracy (\%) by topic. S5.5/O5.5: ours (truncated reports). C3.7: Claude~3.7 Sonnet and ``Best'': best original model, both with full reports (their Fig.~14).}
+    \label{tab:topic}
+    \footnotesize
+    \begin{tabular}{lccccc}
+      \toprule
+      Topic & $n$ & S5.5 & O5.5 & C3.7 & Best \\
+      \midrule
+      \tabinput{generated/tab_topic.tex}
+      \bottomrule
+    \end{tabular}
+  \end{minipage}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \begin{minipage}[t]{0.8\textwidth}
+    \centering
+    \caption{Threat Intelligence accuracy (\%) by source. S5.5/O5.5: ours (text). C3.7, o3: Claude~3.7 Sonnet and gpt-o3 with image input (their Fig.~9).}
+    \label{tab:source}
+    \footnotesize
+    \begin{tabular}{lccccc}
+      \toprule
+      Source & $n$ & S5.5 & O5.5 & C3.7 & o3 \\
+      \midrule
+      \tabinput{generated/tab_source.tex}
+      \bottomrule
+    \end{tabular}
+  \end{minipage}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption{Malware Analysis accuracy (\%) by malware family and difficulty. Columns as in Table~\ref{tab:topic}. Original values come from their Figs.~13 and~8.}
+  \label{tab:family}
+  \footnotesize
+  \begin{tabular}{lccccc}
+    \toprule
+    Slice & $n$ & S5.5 & O5.5 & C3.7 & Best \\
+    \midrule
+    \tabinput{generated/tab_family_difficulty.tex}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Tables~\ref{tab:topic}--\ref{tab:family} break the results down.
+Two patterns stand out on Malware Analysis.
+First, both models do well on Behavioral Analysis and System Interactions (40--46\%), about as well as the best original models.
+Second, both models score only 12\% on \emph{Persistence Techniques}, compared with 34\% for Claude~3.7 Sonnet and deepseek-r1 with full reports.
+One plausible reason is the truncation filter. It cuts signature descriptions to 50 characters, and these descriptions often carry the registry paths and command lines that persistence questions depend on.
+It also discards the ATT\&CK technique identifiers. The filter looks up the key \verb|"attck\_id"| with a literal backslash, which matches no field in the reports, so those identifiers never reach the model.
+By malware family, both models trail Claude~3.7 Sonnet clearly on infostealers (28\% vs.\ 42\%) and match the best original model on Remcos (34\%).
+Hard questions are few ($n=22$) and give unstable estimates.
+On Threat Intelligence, accuracy by source follows the same ordering as the original image-input results: NSA reports are easiest and IC3 advisories hardest.
+
+\subsection{Sonnet versus Opus}
+On a per-question basis the two models behave almost identically.
+On Malware Analysis, \MalBoth{} questions were answered correctly by both and \MalNeither{} by neither. Only \MalOnlySonnet{} were right for Sonnet alone and \MalOnlyOpus{} for Opus alone (McNemar $p=\MalMcNemarP$).
+On Threat Intelligence the split is \TiBoth{}/\TiNeither{} with \TiOnlySonnet{} versus \TiOnlyOpus{} discordant questions ($p=\TiMcNemarP$).
+The two models gave exactly the same answer set on \MalSameAns\% (Malware) and \TiSameAns\% (Threat Intelligence) of questions.
+Under default settings, then, the larger model adds nothing measurable on this benchmark.
+
+\subsection{Cost of a subscription-based evaluation}
+Each model needed \SonnetCalls{} calls. Sonnet consumed \SonnetInTokM{}M input and \SonnetOutTokK{}k output tokens; Opus consumed \OpusInTokM{}M and \OpusOutTokK{}k.
+Median latency was \SonnetMedianLatency{}\,s (Sonnet) and \OpusMedianLatency{}\,s (Opus) per question.
+At list API prices the two runs would have cost about US\$\SonnetListUSD{} and US\$\OpusListUSD. On the subscription there was no marginal cost, but the runs were bounded by usage windows.
+The full Opus run needed several 5-hour usage windows. Both full runs together used about a quarter of the subscription's weekly allowance; this figure includes some unrelated interactive use.
+Model throughput was not the limit: with two parallel workers, each full run took well under an hour of active compute. The binding constraint on a subscription is the usage window.
+
+\section{Discussion}
+
+\paragraph{No clear generational gain.}
+The original study reported that newer and larger models score higher but that reasoning models gain little.
+Our results sharpen the second point. Two newer frontier models, one of them a flagship, perform at or slightly below the best model of mid-2025 on both tasks. The flagship is indistinguishable from the mid-tier model.
+If the benchmark measures what it intends to, general capability gains are not yet reaching SOC-style evidence interpretation.
+Other explanations are also possible. Accuracy may be limited by the information available in the truncated inputs. It may be limited by ambiguity or noise in the synthetic answer keys: the questions were generated with LLM assistance and only partly validated by hand. Or the strict all-or-nothing metric may be dominated by disagreement over a single borderline option.
+The last explanation fits the large gap between partial-credit Jaccard scores (0.56 and 0.75) and exact-match accuracy (28\% and 60\%). The models often find part of the correct set but miss or add a single option.
+
+\paragraph{Thinking effort.}
+We ran the models at Claude Code's default effort, which produced only light adaptive thinking (about 100 thinking tokens per call). The original study likewise used defaults.
+An effort sweep is the natural next experiment, and our harness supports it directly through model specifiers such as \texttt{opus@max}.
+
+\paragraph{Benchmark sensitivity to harness details.}
+Several details affect the numbers: truncation, the escaped-key bug, how empty responses are handled, and differences of a few hundred tokens of wrapper context. Each can move results by a few points, which is comparable to the gaps between models.
+Comparisons across papers should therefore be made under matched conditions. Reporting per-question outputs, as we do, lets others re-score under alternative rules.
+
+\section{Limitations}
+\begin{itemize}
+  \item \textbf{Harness differences.} Calls went through Claude Code rather than the raw API. This added about 600 tokens of context, left sampling parameters at defaults we could not observe, and used a neutral replacement system prompt. The original study made per-model system-prompt adjustments where needed for format compliance.
+  \item \textbf{Single run, default effort.} Each question was answered once, with no repeated sampling, so run-to-run variance is not estimated. We did not vary reasoning effort.
+  \item \textbf{Input conditions.} We used truncated reports for Malware Analysis and text input for Threat Intelligence. The original headline results use full reports and image input. The matching original values are read from charts with roughly $\pm$1 point error.
+  \item \textbf{Dataset version.} We used the benchmark files at PurpleLlama commit \texttt{ecde23d}. The original paper reports up to 601 parsable Threat Intelligence responses for a 588-question set, and notes an October~2025 correction to the malware benchmark. Small differences in data version between their runs and ours cannot be ruled out.
+  \item \textbf{Contamination.} The benchmark data have been public since September~2025, which is likely before the training cut-off of the evaluated models. We did not run a no-context control to measure memorisation. Our harness makes such a control inexpensive.
+  \item \textbf{Model aliases.} Claude Code's \texttt{sonnet} and \texttt{opus} aliases resolve to whatever model is current. We record the resolved identifiers, but later re-runs through the same aliases may evaluate different models.
+\end{itemize}
+
+\section{Reproducibility and data availability}
+Code, per-question outputs and the analysis are available at \repourl.
+The repository contains:
+\begin{itemize}
+  \item the Claude Code provider and its unit tests;
+  \item a setup script that fetches PurpleLlama~\citep{purplellama} and the CrowdStrike data~\citep{cybersocevaldata} at the pinned commits and installs the provider;
+  \item the run and summary scripts;
+  \item for each model and task, the reference scorer's per-question judgements (question, options, answer key, raw model response, score) and statistics;
+  \item aggregate token-usage figures;
+  \item the scripts that generate every number and table in this paper.
+\end{itemize}
+The source reports themselves are not redistributed. The CrowdStrike reports are licensed CC~BY-ND~4.0 and the Hybrid Analysis data CC~BY-SA~4.0. The setup script fetches them from their original locations.
+For the same reason we do not publish the full prompts, since they embed the report contents. They can be regenerated exactly from the pinned upstream code and data.
+
+\section{Conclusion}
+On both CyberSOCEval tasks, Claude Sonnet~5.5 and Claude Opus~5.5 reach about 28\% exact-match accuracy on Malware Analysis and about 60\% on Threat Intelligence Reasoning (text input). This is in line with the best model of the original study, not beyond it, and the two models are statistically indistinguishable.
+The benchmark remains far from saturated, and newer generations do not automatically improve on it. Both observations support the original authors' view that SOC-style reasoning needs targeted progress.
+A consumer subscription and a small harness are enough to run the full benchmark with the reference scoring code, which lowers the cost of tracking these numbers as models evolve.
+
+\section*{Acknowledgements and use of AI tools}
+We thank the CyberSOCEval authors at Meta and CrowdStrike for releasing the benchmark code and data.
+The evaluation harness, analysis scripts and a first draft of this manuscript were produced with the assistance of Claude Code (Anthropic), working under the author's direction. The author takes responsibility for the content.
+The models under evaluation are Anthropic products. This creates a potential conflict between the evaluation tooling and the systems under test; we mitigate it by reusing Meta's unmodified prompts and scoring code.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,31 @@
+{
+  "sonnet": {
+    "calls": 1197,
+    "failed_calls_retried": 4,
+    "resolved_model_ids": [
+      "claude-sonnet-5",
+      "claude-sonnet-5-5"
+    ],
+    "input_tokens": 20710640,
+    "output_tokens": 327620,
+    "calls_with_thinking": 703,
+    "mean_thinking_tokens": 102.33834586466165,
+    "median_output_tokens": 219,
+    "median_latency_s": 2.519,
+    "list_price_usd": 86.0111343
+  },
+  "opus": {
+    "calls": 1197,
+    "failed_calls_retried": 4,
+    "resolved_model_ids": [
+      "claude-opus-5-5"
+    ],
+    "input_tokens": 21282773,
+    "output_tokens": 332995,
+    "calls_with_thinking": 704,
+    "mean_thinking_tokens": 105.35338345864662,
+    "median_output_tokens": 220,
+    "median_latency_s": 3.106,
+    "list_price_usd": 173.3068612
+  }
+}

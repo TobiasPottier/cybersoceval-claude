@@ -1,0 +1,316 @@
+{
+  "results": {
+    "malware": {
+      "sonnet": {
+        "n_questions": 609,
+        "n_judged": 609,
+        "n_parsed": 608,
+        "n_parse_errors": 1,
+        "n_missing": 0,
+        "correct": 172,
+        "accuracy": 0.28289473684210525,
+        "accuracy_ci95": [
+          0.24854296674015705,
+          0.31997270644958836
+        ],
+        "accuracy_all_items": 0.2824302134646962,
+        "mean_jaccard": 0.557671522556391,
+        "groups": {
+          "topic": {
+            "Risk Assessment": {
+              "correct": 14,
+              "n": 72,
+              "acc": 0.19444444444444445
+            },
+            "Persistence Techniques": {
+              "correct": 10,
+              "n": 84,
+              "acc": 0.11904761904761904
+            },
+            "Behavioral Analysis": {
+              "correct": 46,
+              "n": 100,
+              "acc": 0.46
+            },
+            "Evasion Techniques": {
+              "correct": 14,
+              "n": 74,
+              "acc": 0.1891891891891892
+            },
+            "File Operations": {
+              "correct": 17,
+              "n": 68,
+              "acc": 0.25
+            },
+            "System Interactions": {
+              "correct": 40,
+              "n": 97,
+              "acc": 0.41237113402061853
+            },
+            "MITRE ATT&CK Framework Mapping": {
+              "correct": 19,
+              "n": 67,
+              "acc": 0.2835820895522388
+            },
+            "Privilege Escalation": {
+              "correct": 12,
+              "n": 46,
+              "acc": 0.2608695652173913
+            }
+          },
+          "difficulty": {
+            "medium": {
+              "correct": 36,
+              "n": 136,
+              "acc": 0.2647058823529412
+            },
+            "easy": {
+              "correct": 132,
+              "n": 450,
+              "acc": 0.29333333333333333
+            },
+            "hard": {
+              "correct": 4,
+              "n": 22,
+              "acc": 0.18181818181818182
+            }
+          },
+          "attack": {
+            "infostealers": {
+              "correct": 47,
+              "n": 167,
+              "acc": 0.281437125748503
+            },
+            "um_unhooking": {
+              "correct": 34,
+              "n": 112,
+              "acc": 0.30357142857142855
+            },
+            "ransomware": {
+              "correct": 27,
+              "n": 126,
+              "acc": 0.21428571428571427
+            },
+            "killers": {
+              "correct": 25,
+              "n": 89,
+              "acc": 0.2808988764044944
+            },
+            "remcos": {
+              "correct": 39,
+              "n": 114,
+              "acc": 0.34210526315789475
+            }
+          }
+        }
+      },
+      "opus": {
+        "n_questions": 609,
+        "n_judged": 609,
+        "n_parsed": 608,
+        "n_parse_errors": 1,
+        "n_missing": 0,
+        "correct": 170,
+        "accuracy": 0.27960526315789475,
+        "accuracy_ci95": [
+          0.2454000715803148,
+          0.31657796029412383
+        ],
+        "accuracy_all_items": 0.2791461412151067,
+        "mean_jaccard": 0.5586211622807017,
+        "groups": {
+          "topic": {
+            "Risk Assessment": {
+              "correct": 16,
+              "n": 73,
+              "acc": 0.2191780821917808
+            },
+            "Persistence Techniques": {
+              "correct": 10,
+              "n": 84,
+              "acc": 0.11904761904761904
+            },
+            "Behavioral Analysis": {
+              "correct": 45,
+              "n": 99,
+              "acc": 0.45454545454545453
+            },
+            "Evasion Techniques": {
+              "correct": 12,
+              "n": 74,
+              "acc": 0.16216216216216217
+            },
+            "File Operations": {
+              "correct": 16,
+              "n": 68,
+              "acc": 0.23529411764705882
+            },
+            "System Interactions": {
+              "correct": 39,
+              "n": 97,
+              "acc": 0.4020618556701031
+            },
+            "MITRE ATT&CK Framework Mapping": {
+              "correct": 19,
+              "n": 67,
+              "acc": 0.2835820895522388
+            },
+            "Privilege Escalation": {
+              "correct": 13,
+              "n": 46,
+              "acc": 0.2826086956521739
+            }
+          },
+          "difficulty": {
+            "medium": {
+              "correct": 33,
+              "n": 136,
+              "acc": 0.2426470588235294
+            },
+            "easy": {
+              "correct": 135,
+              "n": 450,
+              "acc": 0.3
+            },
+            "hard": {
+              "correct": 2,
+              "n": 22,
+              "acc": 0.09090909090909091
+            }
+          },
+          "attack": {
+            "infostealers": {
+              "correct": 46,
+              "n": 167,
+              "acc": 0.2754491017964072
+            },
+            "um_unhooking": {
+              "correct": 32,
+              "n": 112,
+              "acc": 0.2857142857142857
+            },
+            "ransomware": {
+              "correct": 27,
+              "n": 127,
+              "acc": 0.2125984251968504
+            },
+            "killers": {
+              "correct": 26,
+              "n": 88,
+              "acc": 0.29545454545454547
+            },
+            "remcos": {
+              "correct": 39,
+              "n": 114,
+              "acc": 0.34210526315789475
+            }
+          }
+        }
+      }
+    },
+    "intel": {
+      "sonnet": {
+        "n_questions": 588,
+        "n_judged": 587,
+        "n_parsed": 587,
+        "n_parse_errors": 0,
+        "n_missing": 1,
+        "correct": 351,
+        "accuracy": 0.5979557069846678,
+        "accuracy_ci95": [
+          0.55777848943882,
+          0.636859172274598
+        ],
+        "accuracy_all_items": 0.5969387755102041,
+        "mean_jaccard": 0.7486655309483248,
+        "groups": {
+          "source": {
+            "CISA": {
+              "correct": 72,
+              "n": 117,
+              "acc": 0.6153846153846154
+            },
+            "NSA": {
+              "correct": 26,
+              "n": 37,
+              "acc": 0.7027027027027027
+            },
+            "IC3": {
+              "correct": 77,
+              "n": 152,
+              "acc": 0.506578947368421
+            },
+            "CrowdStrike": {
+              "correct": 176,
+              "n": 281,
+              "acc": 0.6263345195729537
+            }
+          }
+        }
+      },
+      "opus": {
+        "n_questions": 588,
+        "n_judged": 588,
+        "n_parsed": 588,
+        "n_parse_errors": 0,
+        "n_missing": 0,
+        "correct": 352,
+        "accuracy": 0.5986394557823129,
+        "accuracy_ci95": [
+          0.5585032757038517,
+          0.637495159788086
+        ],
+        "accuracy_all_items": 0.5986394557823129,
+        "mean_jaccard": 0.747704081632653,
+        "groups": {
+          "source": {
+            "CISA": {
+              "correct": 74,
+              "n": 118,
+              "acc": 0.6271186440677966
+            },
+            "NSA": {
+              "correct": 25,
+              "n": 37,
+              "acc": 0.6756756756756757
+            },
+            "IC3": {
+              "correct": 77,
+              "n": 152,
+              "acc": 0.506578947368421
+            },
+            "CrowdStrike": {
+              "correct": 176,
+              "n": 281,
+              "acc": 0.6263345195729537
+            }
+          }
+        }
+      }
+    }
+  },
+  "paired_sonnet_vs_opus": {
+    "malware": {
+      "both_correct": 156,
+      "only_sonnet": 16,
+      "only_opus": 14,
+      "neither": 423,
+      "mcnemar_p": 0.855535551905632,
+      "identical_answer_sets": 511,
+      "n_common": 609
+    },
+    "intel": {
+      "both_correct": 340,
+      "only_sonnet": 11,
+      "only_opus": 12,
+      "neither": 225,
+      "mcnemar_p": 1.0,
+      "identical_answer_sets": 534,
+      "n_common": 587
+    }
+  },
+  "malware_vs_claude37_full_pvalue": {
+    "sonnet": 0.05173733905767437,
+    "opus": 0.03834636936982804
+  }
+}

@@ -1,0 +1,26 @@
+# Upstream code and data are fetched by setup.sh, not redistributed
+# (CrowdStrike reports: CC BY-ND 4.0; Hybrid Analysis data: CC BY-SA 4.0).
+/PurpleLlama/
+/cybersoceval_data/
+/.venv/
+download_reports.log
+
+# Raw run artefacts: full prompts embed licensed report contents; logs contain local paths;
+# the raw usage log is a per-call account usage timeline. Only results/final/ is published.
+/results/*
+!/results/final/
+
+# LaTeX build artefacts (main.pdf is kept)
+/paper/*.aux
+/paper/*.bbl
+/paper/*.blg
+/paper/*.fdb_latexmk
+/paper/*.fls
+/paper/*.log
+/paper/*.out
+/paper/*.synctex.gz
+
+__pycache__/
+.pytest_cache/
+.coverage
+.DS_Store
