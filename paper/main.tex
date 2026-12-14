@@ -30,7 +30,7 @@ A Subscription-Based Replication with Claude Sonnet~5.5 and Claude Opus~5.5}
 
 \begin{abstract}
 CyberSOCEval is an open benchmark suite from Meta and CrowdStrike that measures how well large language models (LLMs) support security operations centre (SOC) work. It has two multiple-choice tasks: Malware Analysis, which asks questions about sandbox detonation reports, and Threat Intelligence Reasoning, which asks questions about published threat reports.
-The original study~\citep{deason2025cybersoceval} evaluated models available in mid-2025 and found that none came close to saturating either task.
+The original CyberSOCEval study evaluated models available in mid-2025 and found that none came close to saturating either task.
 We evaluate two newer models, Claude Sonnet~5.5 and Claude Opus~5.5, on all 1{,}197 questions.
 We use the benchmark's original prompts and scoring code unchanged. The models are called through the Claude Code command-line interface on a consumer subscription instead of a paid API key.
 With condensed (``truncated'') sandbox reports, the models answer \SonnetMalAcc\% and \OpusMalAcc\% of malware questions exactly right (95\% CI roughly $\pm$3.5 points).
