@@ -1,21 +1,21 @@
 # CyberSOCEval on Claude Sonnet 5.5 and Opus 5.5
 
-This repository replicates Meta and CrowdStrike's [CyberSOCEval](https://arxiv.org/abs/2509.20166) benchmark on two current Claude models, using Meta's original prompts and scoring code without changes. The models were called through the Claude Code CLI on a Claude subscription, so no API key was needed.
+This repository evaluates two current Claude models on Meta and CrowdStrike's [CyberSOCEval](https://arxiv.org/abs/2509.20166) benchmark, using Meta's original prompts and scoring code without changes. The models were called through the Claude Code CLI on a Claude subscription, so no API key was needed.
 
 **Paper:** [`paper/main.pdf`](paper/main.pdf), with LaTeX source in `paper/`.
 
 ## Results
 
-Each model answered all 1,197 questions once, at default settings. "Exact" is the share of questions where the model picked exactly the right set of options; "Jaccard" gives partial credit for overlapping answers.
+Each model answered all 1,197 questions once, at default settings. "Exact" is the share of questions where the model picked exactly the right set of options; "Jaccard" gives partial credit for overlapping answers. The 95% confidence intervals come from a cluster bootstrap that resamples reports, because many questions share a report.
 
 | Model | Malware Analysis (truncated reports) | Threat Intel Reasoning (text input) |
 |---|---|---|
-| Claude Sonnet 5.5 | 28.3% exact (95% CI 24.9–32.0), Jaccard 0.558, n=608 | 59.8% exact (55.8–63.7), Jaccard 0.749, n=587 |
-| Claude Opus 5.5 | 28.0% exact (24.5–31.7), Jaccard 0.559, n=608 | 59.9% exact (55.9–63.7), Jaccard 0.748, n=588 |
+| Claude Sonnet 5.5 | 28.3% exact (95% CI 24.6–32.0), Jaccard 0.558, n=608 | 59.8% exact (54.7–64.7), Jaccard 0.749, n=587 |
+| Claude Opus 5.5 | 28.0% exact (24.3–31.8), Jaccard 0.559, n=608 | 59.9% exact (54.6–64.7), Jaccard 0.748, n=588 |
 
-For comparison, the best model in the original study was Claude 3.7 Sonnet. It scored 33.5% on Malware Analysis with full reports (about 31% with truncated reports) and about 59% on Threat Intel Reasoning with text input.
+For comparison, the original study's best model on Malware Analysis and on text-input Threat Intel was Claude 3.7 Sonnet. It scored 33.5% on Malware Analysis with full reports (about 31% with truncated reports) and about 59% on Threat Intel Reasoning with text input.
 
-Sonnet 5.5 and Opus 5.5 are statistically indistinguishable (McNemar p = 0.86 and 1.00), and they gave identical answer sets on 84% and 91% of questions. The paper covers the full comparison, per-topic and per-source breakdowns, and the caveats.
+We detect no difference between Sonnet 5.5 and Opus 5.5. The paired accuracy differences (Sonnet minus Opus) are +0.3 and −0.2 points, with 95% CIs of −1.4 to +2.1 and −2.0 to +1.5 points. The two models gave identical answer sets on 84% and 91% of questions. The paper covers the full comparison, per-topic and per-source breakdowns, error patterns, and the caveats.
 
 ## Layout
 

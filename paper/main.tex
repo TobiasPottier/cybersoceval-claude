@@ -35,9 +35,9 @@ We evaluate two newer models, Claude Sonnet~5.5 and Claude Opus~5.5, on all 1{,}
 We use the benchmark's original prompts and scoring code unchanged, and call the models through the Claude Code command-line interface.
 With condensed (``truncated'') sandbox reports, the models answer \SonnetMalAcc\% and \OpusMalAcc\% of malware questions exactly right (95\% CIs about $\pm$4 points, resampling reports).
 With report text as input, they answer \SonnetTiAcc\% and \OpusTiAcc\% of threat-intelligence questions exactly right (about $\pm$5 points).
-Neither model clearly improves on the best model reported in the original study, Claude~3.7 Sonnet. That model scored 33.5\% on malware with full reports (about 31\% with truncated reports) and about 59\% on text-input threat intelligence.
+Neither model clearly improves on Claude~3.7 Sonnet, the original study's best model on Malware Analysis and on text-input Threat Intelligence. That model scored 33.5\% on malware with full reports (about 31\% with truncated reports) and about 59\% on text-input threat intelligence.
 We detect no difference between Sonnet and Opus: the paired accuracy differences (Sonnet minus Opus) are \MalDiff{} and \TiDiff{} points, with 95\% CIs of [\MalDiffLo, \MalDiffHi] and [\TiDiffLo, \TiDiffHi] points. The two models give identical answer sets on \MalSameAns\% and \TiSameAns\% of questions.
-These results extend the original study's main conclusion: newer and larger general-purpose models have not yet turned their gains in other domains into better SOC-style reasoning on this benchmark.
+The original study found that larger, more modern models tend to score higher. At default reasoning effort, these two newer models do not continue that trend, and the benchmark remains far from saturated.
 We release the evaluation harness, per-question model outputs and analysis code.
 \end{abstract}
 
@@ -46,7 +46,7 @@ We release the evaluation harness, per-question model outputs and analysis code.
 Security operations teams have to triage large volumes of alerts, sandbox reports and threat-intelligence publications. This makes them an obvious place to apply LLMs, and it also means they need evaluations that resemble real defensive work.
 CyberSOCEval~\citep{deason2025cybersoceval} is part of Meta's CyberSecEval~4 suite~\citep{purplellama}. It contributes two such evaluations. The first, \emph{Malware Analysis}, has 609 questions about Hybrid Analysis sandbox reports of real malware samples. The second, \emph{Threat Intelligence Reasoning}, has 588 questions about 45 public threat-intelligence reports from CrowdStrike, CISA, the FBI's IC3 and the NSA.
 Both tasks use multiple-choice questions where any number of options may be correct, and an answer counts only if the model selects exactly the correct set.
-The original authors reported accuracies of roughly 23--34\% on Malware Analysis and 43--53\% on Threat Intelligence Reasoning (image input). They concluded that larger, more modern models do better but that reasoning models gain surprisingly little.
+The original authors reported accuracies of roughly 23--34\% on Malware Analysis and 43--53\% on Threat Intelligence Reasoning (image input). They concluded that larger, more modern models do better, but that reasoning models gain less on these tasks than they do on coding and math.
 
 Several model generations have been released since then. Re-running the benchmark on current frontier models helps answer two questions: has the field moved on these tasks, and does the benchmark still separate models?
 We make three contributions:
@@ -59,7 +59,7 @@ We make three contributions:
 \section{Background: the CyberSOCEval benchmarks}
 
 \paragraph{Malware Analysis.}
-Each question refers to one of 175 Hybrid Analysis detonation reports covering five malware categories: infostealers, Remcos, ``killers'', user-mode unhooking and ransomware. The model receives the report as JSON together with a question and between 3 and 10 options. It must return the list of correct option letters in a JSON object.
+Each question refers to one of 175 Hybrid Analysis detonation reports covering five malware categories: infostealers, Remcos, EDR/AV killers, user-mode unhooking and ransomware. The model receives the report as a Python dictionary printed as text (JSON-like, but with single quotes), together with a question and between 3 and 10 options. It must return the list of correct option letters in a JSON object.
 Questions are labelled with one of eight topics (for example Persistence Techniques or MITRE ATT\&CK Framework Mapping) and one of three difficulty levels.
 Full reports are large: their median length is about 170k characters, which our measurements put at roughly 80k tokens. The benchmark therefore offers an optional \emph{truncation} filter. This filter keeps 17 top-level fields, cuts signature descriptions to 50 characters and replaces long hashes with a placeholder.
 The original paper reports that this filter has a ``negligible'' effect, typically costing a couple of points of accuracy (their Fig.~15).
@@ -76,7 +76,7 @@ Random-guess baselines are about 0.63\% (Malware) and 1.74\% (Threat Intelligenc
 
 \subsection{Models and access}
 \label{sec:access}
-We evaluated the models that Claude Code's \texttt{sonnet} and \texttt{opus} aliases pointed to in December~2026. The API returned the model identifiers \texttt{claude-sonnet-5-5} and \texttt{claude-opus-5-5}.
+We evaluated the models that Claude Code's \texttt{sonnet} and \texttt{opus} aliases pointed to in December~2026. Claude Code's per-call output reported the resolved model identifiers \texttt{claude-sonnet-5-5} and \texttt{claude-opus-5-5}.
 All calls ran through Claude Code v2.1.334 in non-interactive mode (\texttt{claude -p}), authenticated with a consumer Claude subscription. No API key was used, and our harness strips API-key environment variables so that no call could be billed to one.
 One Sonnet call out of 1{,}197 reports usage from both \texttt{claude-sonnet-5-5} and \texttt{claude-sonnet-5}. This was presumably an internal fallback, and we left it in the data.
 
@@ -88,7 +88,7 @@ Meta's runner supports pluggable LLM providers. We added a provider, \texttt{CLA
   \item \textbf{Isolation:} the process ignores user, project and local settings and runs in an empty temporary directory, so no local instruction files can enter the context.
   \item \textbf{Input and output:} prompts are sent, and results parsed, in Claude Code's \texttt{stream-json} format. This format also carries base64 image blocks, which we tested but did not use for the reported runs.
 \end{itemize}
-Claude Code itself adds roughly 600 tokens of context to every request. This is the one unavoidable difference from a raw API call.
+Claude Code itself adds some context to every request; we estimate roughly 600 tokens, but this was not logged per call. This is one of several differences from a raw API call, which Section~\ref{sec:limitations} lists.
 The provider caches every response in an append-only file so that interrupted runs can resume, and it pauses when the subscription's usage window is nearly exhausted (Appendix~\ref{app:subscription}).
 The provider is covered by 32 unit tests.
 
@@ -134,7 +134,7 @@ Both models are far above the random baselines and far from saturating either ta
 
 Parse failures were rare. Each model gave one malware response in prose with no JSON answer.
 On Threat Intelligence, Sonnet returned one empty response. The reference scorer drops empty responses instead of marking them wrong, so Sonnet's $n$ is 587.
-Counting every unparsed or dropped item as wrong changes accuracy by at most 0.8 points: Sonnet \SonnetMalAccAll\% / \SonnetTiAccAll\%, Opus \OpusMalAccAll\% / \OpusTiAccAll\%.
+Counting every unparsed or dropped item as wrong changes accuracy by at most 0.1 points: Sonnet \SonnetMalAccAll\% / \SonnetTiAccAll\%, Opus \OpusMalAccAll\% / \OpusTiAccAll\%.
 
 \subsection{Comparison with the original study}
 
@@ -270,10 +270,10 @@ Across both tasks, the newer models do not clearly beat the best model of the pr
 
 Tables~\ref{tab:topic}--\ref{tab:family} break the results down.
 Two patterns stand out on Malware Analysis.
-First, both models do well on Behavioral Analysis and System Interactions (40--46\%), about as well as the best original models.
-Second, both models score only 12\% on \emph{Persistence Techniques}, compared with 34\% for Claude~3.7 Sonnet and deepseek-r1 with full reports.
-One plausible reason is the truncation filter. It cuts signature descriptions to 50 characters, and these descriptions often carry the registry paths and command lines that persistence questions depend on.
-It also discards the ATT\&CK technique identifiers. The filter looks up the key \verb|"attck\_id"| with a literal backslash, which matches no field in the reports, so those identifiers never reach the model.
+First, both models score highest on Behavioral Analysis and System Interactions (40--46\%). That is 5--6 points below the best original model on Behavioral Analysis (51\%) and level with it on System Interactions (41\%).
+Second, both models score only 12\% on \emph{Persistence Techniques}. That is far below Claude~3.7 Sonnet and deepseek-r1 (34\% each, full reports) but close to the other five original models (11--17\%).
+The truncation filter may contribute, but we did not measure this. It cuts signature descriptions to 50 characters, which can remove details such as registry paths and command lines.
+The filter also has a bug in how it condenses the \texttt{mitre\_attcks} list. It looks up the key \verb|"attck\_id"| with a literal backslash, which matches no field, so that list keeps only tactic and technique names. ATT\&CK identifiers still reach the model through the \texttt{signatures} list, which keeps its \texttt{attck\_id} field, in 175 of the 176 report files.
 By malware family, both models trail Claude~3.7 Sonnet clearly on infostealers (28\% vs.\ 42\%) and match the best original model on Remcos (34\%).
 Hard questions are few ($n=22$) and give unstable estimates.
 On Threat Intelligence, accuracy by source follows the same ordering as the original image-input results: NSA reports are easiest and IC3 advisories hardest.
@@ -290,9 +290,10 @@ Because the overlap is so high, we checked that the runs are separate. Responses
 \section{Discussion}
 
 \paragraph{No clear generational gain.}
-The original study reported that newer and larger models score higher but that reasoning models gain little.
-Our results sharpen the second point. Two newer frontier models, one of them a flagship, perform at or slightly below the best model of mid-2025 on both tasks. We detect no difference between the flagship and the mid-tier model.
-If the benchmark measures what it intends to, general capability gains are not yet reaching SOC-style evidence interpretation.
+The original study found that larger, more modern models tend to score higher, and that reasoning models gain less on these tasks than on coding and math.
+At default effort, two newer models, one of them a flagship, perform at or slightly below the best model of mid-2025 on both tasks, and we detect no difference between the flagship and the mid-tier model.
+Our runs do not test the reasoning finding: at Claude Code's default effort, the models produced thinking tokens on only \SonnetThinkShare\% of calls, about 100 per call on average.
+If the benchmark measures what it intends to, these models' gains elsewhere have not carried over to these tasks at default settings.
 Other explanations are also possible. Accuracy may be limited by the information available in the truncated inputs.
 It may be limited by residual ambiguity in the answer keys. The questions were generated with Llama models and then reviewed: the original authors report that every malware question--answer pair was manually validated and edited by cybersecurity experts, and that the threat-intelligence questions were validated for clarity, correctness and relevance~\citep{deason2025cybersoceval}. Even so, multi-select keys can contain borderline options.
 Or the all-or-nothing metric may turn near misses into failures: mean Jaccard (0.56 and 0.75) is far above exact-match accuracy (28\% and 60\%).
@@ -322,12 +323,13 @@ We ran the models at Claude Code's default effort, which produced only light ada
 An effort sweep is the natural next experiment, and our harness supports it directly through model specifiers such as \texttt{opus@max}.
 
 \paragraph{Benchmark sensitivity to harness details.}
-Several details affect the numbers: truncation, the escaped-key bug, how empty responses are handled, and differences of a few hundred tokens of wrapper context. Each can move results by a few points, which is comparable to the gaps between models.
+Several details can affect the numbers: truncation, the escaped-key bug, how empty responses are handled, and the context Claude Code adds. We did not measure most of these effects. In the original study, truncation changed individual models' scores by up to about 3 points (read from their Fig.~15), which the authors found not statistically significant but which is comparable to the gaps between neighbouring models. Counting our unparsed and dropped responses as wrong changes accuracy by at most 0.1 points.
 Comparisons across papers should therefore be made under matched conditions. Reporting per-question outputs, as we do, lets others re-score under alternative rules.
 
 \section{Limitations}
+\label{sec:limitations}
 \begin{itemize}
-  \item \textbf{Harness differences.} Calls went through Claude Code rather than the raw API. This added about 600 tokens of context, left sampling parameters at defaults we could not observe, and used a neutral replacement system prompt. The original study made per-model system-prompt adjustments where needed for format compliance.
+  \item \textbf{Harness differences.} Calls went through Claude Code rather than the raw API. This added Claude Code's own context (roughly 600 tokens by our estimate), left sampling parameters at defaults we could not observe, and used a neutral replacement system prompt. The original study made per-model system-prompt adjustments where needed for format compliance.
   \item \textbf{Single run, default effort.} Each question was answered once, with no repeated sampling, so run-to-run variance is not estimated. We did not vary reasoning effort.
   \item \textbf{Input conditions.} We used truncated reports for Malware Analysis and text input for Threat Intelligence. The original headline results use full reports and image input. The matching original values are read from charts with roughly $\pm$1 point error.
   \item \textbf{Dataset version.} We used the benchmark files at PurpleLlama commit \texttt{ecde23d}. The original paper reports up to 601 parsable Threat Intelligence responses for a 588-question set, and notes an October~2025 correction to the malware benchmark. Small differences in data version between their runs and ours cannot be ruled out.
@@ -351,7 +353,7 @@ For the same reason we do not publish the full prompts, since they embed the rep
 
 \section{Conclusion}
 On both CyberSOCEval tasks, Claude Sonnet~5.5 and Claude Opus~5.5 reach about 28\% exact-match accuracy on Malware Analysis and about 60\% on Threat Intelligence Reasoning (text input). This is in line with the best model of the original study, not beyond it, and we detect no difference between the two models.
-The benchmark remains far from saturated, and newer generations do not automatically improve on it. Both observations support the original authors' view that SOC-style reasoning needs targeted progress.
+The benchmark remains far from saturated, as the original study found. The original study also found that larger, more modern models tend to score higher; at default effort, the two newer models we tested do not continue that trend.
 A small harness around Claude Code is enough to run the full benchmark with the reference scoring code (Appendix~\ref{app:subscription}), which lowers the cost of tracking these numbers as models evolve.
 
 \section*{Acknowledgements and use of AI tools}
