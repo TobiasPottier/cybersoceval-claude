@@ -12,7 +12,7 @@
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
 \usepackage[numbers,sort&compress]{natbib}
-\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black,pdftitle={Frontier Claude Models on CyberSOCEval},pdfauthor={Tobias Pottier}]{hyperref}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black,pdftitle={Evaluating Claude Sonnet 5.5 and Claude Opus 5.5 on CyberSOCEval},pdfauthor={Tobias Pottier}]{hyperref}
 
 \input{generated/macros.tex}
 % primitive \input so generated rows (with \midrule) work inside tabular
@@ -20,8 +20,8 @@
 
 \newcommand{\repourl}{\url{https://github.com/TobiasPottier/cybersoceval-claude}}
 
-\title{Frontier Claude Models on CyberSOCEval:\\
-A Subscription-Based Replication with Claude Sonnet~5.5 and Claude Opus~5.5}
+\title{Evaluating Claude Sonnet~5.5 and Claude Opus~5.5\\
+on CyberSOCEval}
 \author{Tobias Pottier}
 \date{December 2026}
 
@@ -32,11 +32,11 @@ A Subscription-Based Replication with Claude Sonnet~5.5 and Claude Opus~5.5}
 CyberSOCEval is an open benchmark suite from Meta and CrowdStrike that measures how well large language models (LLMs) support security operations centre (SOC) work. It has two multiple-choice tasks: Malware Analysis, which asks questions about sandbox detonation reports, and Threat Intelligence Reasoning, which asks questions about published threat reports.
 The original CyberSOCEval study evaluated models available in mid-2025 and found that none came close to saturating either task.
 We evaluate two newer models, Claude Sonnet~5.5 and Claude Opus~5.5, on all 1{,}197 questions.
-We use the benchmark's original prompts and scoring code unchanged. The models are called through the Claude Code command-line interface on a consumer subscription instead of a paid API key.
-With condensed (``truncated'') sandbox reports, the models answer \SonnetMalAcc\% and \OpusMalAcc\% of malware questions exactly right (95\% CI roughly $\pm$3.5 points).
-With report text as input, they answer \SonnetTiAcc\% and \OpusTiAcc\% of threat-intelligence questions exactly right.
+We use the benchmark's original prompts and scoring code unchanged, and call the models through the Claude Code command-line interface.
+With condensed (``truncated'') sandbox reports, the models answer \SonnetMalAcc\% and \OpusMalAcc\% of malware questions exactly right (95\% CIs about $\pm$4 points, resampling reports).
+With report text as input, they answer \SonnetTiAcc\% and \OpusTiAcc\% of threat-intelligence questions exactly right (about $\pm$5 points).
 Neither model clearly improves on the best model reported in the original study, Claude~3.7 Sonnet. That model scored 33.5\% on malware with full reports (about 31\% with truncated reports) and about 59\% on text-input threat intelligence.
-Sonnet and Opus are statistically indistinguishable from each other (exact McNemar $p=\MalMcNemarP$ and $p=\TiMcNemarP$), and they give identical answer sets on \MalSameAns\% and \TiSameAns\% of questions.
+We detect no difference between Sonnet and Opus: the paired accuracy differences (Sonnet minus Opus) are \MalDiff{} and \TiDiff{} points, with 95\% CIs of [\MalDiffLo, \MalDiffHi] and [\TiDiffLo, \TiDiffHi] points. The two models give identical answer sets on \MalSameAns\% and \TiSameAns\% of questions.
 These results extend the original study's main conclusion: newer and larger general-purpose models have not yet turned their gains in other domains into better SOC-style reasoning on this benchmark.
 We release the evaluation harness, per-question model outputs and analysis code.
 \end{abstract}
@@ -52,8 +52,8 @@ Several model generations have been released since then. Re-running the benchmar
 We make three contributions:
 \begin{enumerate}
   \item A full evaluation of Claude Sonnet~5.5 and Claude Opus~5.5 on both CyberSOCEval tasks (1{,}197 questions per model). It uses Meta's reference prompts and scoring code without modification.
-  \item A lightweight provider for Meta's benchmark runner that sends prompts through the Claude Code CLI~\citep{claudecode}. This allows the evaluation to run on a consumer subscription with no API key, using usage-window-aware pausing and resumable per-question caching.
   \item A careful comparison with the original results. It separates values printed in the original paper from values we could only read off its charts, and it documents every deviation in our protocol.
+  \item A lightweight provider for Meta's benchmark runner that sends prompts through the Claude Code CLI~\citep{claudecode}, with resumable per-question caching.
 \end{enumerate}
 
 \section{Background: the CyberSOCEval benchmarks}
@@ -75,6 +75,7 @@ Random-guess baselines are about 0.63\% (Malware) and 1.74\% (Threat Intelligenc
 \section{Method}
 
 \subsection{Models and access}
+\label{sec:access}
 We evaluated the models that Claude Code's \texttt{sonnet} and \texttt{opus} aliases pointed to in December~2026. The API returned the model identifiers \texttt{claude-sonnet-5-5} and \texttt{claude-opus-5-5}.
 All calls ran through Claude Code v2.1.334 in non-interactive mode (\texttt{claude -p}), authenticated with a consumer Claude subscription. No API key was used, and our harness strips API-key environment variables so that no call could be billed to one.
 One Sonnet call out of 1{,}197 reports usage from both \texttt{claude-sonnet-5-5} and \texttt{claude-sonnet-5}. This was presumably an internal fallback, and we left it in the data.
@@ -88,7 +89,7 @@ Meta's runner supports pluggable LLM providers. We added a provider, \texttt{CLA
   \item \textbf{Input and output:} prompts are sent, and results parsed, in Claude Code's \texttt{stream-json} format. This format also carries base64 image blocks, which we tested but did not use for the reported runs.
 \end{itemize}
 Claude Code itself adds roughly 600 tokens of context to every request. This is the one unavoidable difference from a raw API call.
-The provider caches every response in an append-only file so that interrupted runs can resume. It reads the subscription rate-limit events that Claude Code emits and pauses until the window resets when 5-hour utilisation reaches 95\% or weekly utilisation reaches 90\%.
+The provider caches every response in an append-only file so that interrupted runs can resume, and it pauses when the subscription's usage window is nearly exhausted (Appendix~\ref{app:subscription}).
 The provider is covered by 32 unit tests.
 
 \subsection{Protocol}
@@ -99,9 +100,11 @@ We did not set a reasoning-effort level. Under the default, the models produced 
 The original study likewise used each provider's default settings~\citep{deason2025cybersoceval}.
 
 \subsection{Statistics and reference values}
-Following the original study, we report accuracy over parsable responses. We give 95\% Wilson score intervals~\citep{wilson1927}.
-We compare Sonnet and Opus with an exact McNemar test~\citep{mcnemar1947} on per-question correctness, and we report the share of questions on which both models chose the same answer set.
-We compare against Claude~3.7 Sonnet with a two-proportion $z$-test, treating the samples as independent even though both answered the same questions.
+Following the original study, we report accuracy over parsable responses.
+Questions are not independent: the 609 malware questions concern \MalReports{} reports and the 588 threat-intelligence questions concern \TiReports{} reports, so questions about the same report tend to succeed or fail together.
+We therefore give 95\% percentile intervals from a cluster bootstrap that resamples whole reports with replacement (10{,}000 resamples, fixed seed).
+We compare Sonnet and Opus on per-question correctness, counting unparsed responses as wrong. We report the paired accuracy difference with a cluster-bootstrap interval, the exact McNemar test~\citep{mcnemar1947} (which treats questions as independent), and the share of questions on which both models chose the same answer set.
+We do not run significance tests against the original study's models. Their values under our input conditions were read off charts, and their exactly printed values come from different input conditions (full reports, image input), so any test would be confounded.
 Reference values come from the original paper's figures. Values printed as numbers (Figs.~8, 9, 13, 14) are reproduced exactly. Values we could only read off bar or line charts (Figs.~10 and 15) are marked ``$\approx$'' and carry a reading error of roughly $\pm$1 point.
 
 \section{Results}
@@ -110,7 +113,7 @@ Reference values come from the original paper's figures. Values printed as numbe
 
 \begin{table}[t]
   \centering
-  \caption{Overall results of our runs. Accuracy is exact-match accuracy (\%) over parsable responses with its 95\% Wilson interval; Jac.\ is the mean Jaccard index; $n$ is the number of parsable responses.}
+  \caption{Overall results of our runs. Accuracy is exact-match accuracy (\%) over parsable responses with its 95\% cluster-bootstrap interval (resampling reports); Jac.\ is the mean Jaccard index; $n$ is the number of parsable responses.}
   \label{tab:overall}
   \small
   \begin{tabular}{lcccccccc}
@@ -211,7 +214,7 @@ Counting every unparsed or dropped item as wrong changes accuracy by at most 0.8
 
 Tables~\ref{tab:malware-compare} and~\ref{tab:intel-compare} and Figure~\ref{fig:compare} put our runs next to the original study.
 On Malware Analysis under the matching (truncated) condition, Sonnet~5.5 and Opus~5.5 score about the same as the middle of the original field (gpt-o3, llama4-maverick, deepseek-r1 at $\approx$29--30\%). They score slightly below Claude~3.7 Sonnet ($\approx$31\%).
-Against Claude~3.7 Sonnet's full-report score of 33.51\% ($n=579$), the gap is 5.2 and 5.5 points. This is borderline significant ($p=\SonnetVsClaudeThreeSevenP$ for Sonnet, $p=\OpusVsClaudeThreeSevenP$ for Opus). However, it mixes the effect of the model with the effect of truncation, which the original authors put at a couple of points.
+Claude~3.7 Sonnet's full-report score of 33.51\% is 5.2 and 5.5 points above ours. That comparison mixes the effect of the model with the effect of truncation: in the original study, truncation lowered Claude~3.7 Sonnet's own score to $\approx$31\% (their Fig.~15). Against that matched value, the gap is about 3 points, which is within our confidence intervals and the chart-reading error.
 On Threat Intelligence Reasoning with text input, both models score about 60\%. That ties the best original models (Claude~3.7 Sonnet $\approx$59\%, gpt-o3 $\approx$58\%), and it is well above every original model's image-input score.
 Across both tasks, the newer models do not clearly beat the best model of the previous generation.
 
@@ -279,24 +282,40 @@ On Threat Intelligence, accuracy by source follows the same ordering as the orig
 On a per-question basis the two models behave almost identically.
 On Malware Analysis, \MalBoth{} questions were answered correctly by both and \MalNeither{} by neither. Only \MalOnlySonnet{} were right for Sonnet alone and \MalOnlyOpus{} for Opus alone (McNemar $p=\MalMcNemarP$).
 On Threat Intelligence the split is \TiBoth{}/\TiNeither{} with \TiOnlySonnet{} versus \TiOnlyOpus{} discordant questions ($p=\TiMcNemarP$).
+The paired accuracy difference (Sonnet minus Opus) is \MalDiff{} points on Malware Analysis (95\% CI [\MalDiffLo, \MalDiffHi]) and \TiDiff{} points on Threat Intelligence ([\TiDiffLo, \TiDiffHi]).
 The two models gave exactly the same answer set on \MalSameAns\% (Malware) and \TiSameAns\% (Threat Intelligence) of questions.
-Under default settings, then, the larger model adds nothing measurable on this benchmark.
-
-\subsection{Cost of a subscription-based evaluation}
-Each model needed \SonnetCalls{} calls. Sonnet consumed \SonnetInTokM{}M input and \SonnetOutTokK{}k output tokens; Opus consumed \OpusInTokM{}M and \OpusOutTokK{}k.
-Median latency was \SonnetMedianLatency{}\,s (Sonnet) and \OpusMedianLatency{}\,s (Opus) per question.
-At list API prices the two runs would have cost about US\$\SonnetListUSD{} and US\$\OpusListUSD. On the subscription there was no marginal cost, but the runs were bounded by usage windows.
-The full Opus run needed several 5-hour usage windows. Both full runs together used about a quarter of the subscription's weekly allowance; this figure includes some unrelated interactive use.
-Model throughput was not the limit: with two parallel workers, each full run took well under an hour of active compute. The binding constraint on a subscription is the usage window.
+We therefore detect no difference between the two models under default settings. Both intervals lie within about $\pm$2 points, so a larger difference is unlikely on this benchmark, but a smaller one cannot be ruled out.
+Because the overlap is so high, we checked that the runs are separate. Responses are cached under a key that includes the model alias, each model has its own cache file, and Claude Code reported \texttt{claude-opus-5-5} for every successful Opus call.
 
 \section{Discussion}
 
 \paragraph{No clear generational gain.}
 The original study reported that newer and larger models score higher but that reasoning models gain little.
-Our results sharpen the second point. Two newer frontier models, one of them a flagship, perform at or slightly below the best model of mid-2025 on both tasks. The flagship is indistinguishable from the mid-tier model.
+Our results sharpen the second point. Two newer frontier models, one of them a flagship, perform at or slightly below the best model of mid-2025 on both tasks. We detect no difference between the flagship and the mid-tier model.
 If the benchmark measures what it intends to, general capability gains are not yet reaching SOC-style evidence interpretation.
-Other explanations are also possible. Accuracy may be limited by the information available in the truncated inputs. It may be limited by ambiguity or noise in the synthetic answer keys: the questions were generated with LLM assistance and only partly validated by hand. Or the strict all-or-nothing metric may be dominated by disagreement over a single borderline option.
-The last explanation fits the large gap between partial-credit Jaccard scores (0.56 and 0.75) and exact-match accuracy (28\% and 60\%). The models often find part of the correct set but miss or add a single option.
+Other explanations are also possible. Accuracy may be limited by the information available in the truncated inputs.
+It may be limited by residual ambiguity in the answer keys. The questions were generated with Llama models and then reviewed: the original authors report that every malware question--answer pair was manually validated and edited by cybersecurity experts, and that the threat-intelligence questions were validated for clarity, correctness and relevance~\citep{deason2025cybersoceval}. Even so, multi-select keys can contain borderline options.
+Or the all-or-nothing metric may turn near misses into failures: mean Jaccard (0.56 and 0.75) is far above exact-match accuracy (28\% and 60\%).
+
+\begin{table}[t]
+  \centering
+  \caption{How answers relate to the answer key, as a share (\%) of parsed answers. ``Superset'': all correct options plus at least one wrong one. ``Subset'': only correct options, but not all of them. ``Mixed'': misses at least one correct option and adds at least one wrong one (including disjoint sets). ``Off by one'' differs from the key by exactly one option and is part of the Superset and Subset rows. Answer sets were parsed from the raw responses and agree with the reference scorer's exact-match judgement on every question.}
+  \label{tab:errors}
+  \footnotesize
+  \begin{tabular}{lcccc}
+    \toprule
+    & \multicolumn{2}{c}{Malware (truncated)} & \multicolumn{2}{c}{Threat Intel (text)} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+    & S5.5 & O5.5 & S5.5 & O5.5 \\
+    \midrule
+    \tabinput{generated/tab_errors.tex}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:errors} shows that the errors differ by task, and that single-option near misses explain only part of the gap.
+On Malware Analysis the models over-select. They choose \SonnetMalChosen{} (Sonnet) and \OpusMalChosen{} (Opus) options on average where the key has \SonnetMalKeySize{}. Of their answers, \SonnetMalSuperset\% and \OpusMalSuperset\% contain every correct option plus extra ones. Only \SonnetMalOffByOneErr\% and \OpusMalOffByOneErr\% of malware errors are off by a single option.
+On Threat Intelligence the average number of options chosen matches the key. Most errors (\SonnetTiMixedErr\% for both models) miss a correct option and add a wrong one, and \SonnetTiOffByOneErr\% and \OpusTiOffByOneErr\% are off by a single option.
 
 \paragraph{Thinking effort.}
 We ran the models at Claude Code's default effort, which produced only light adaptive thinking (about 100 thinking tokens per call). The original study likewise used defaults.
@@ -331,9 +350,9 @@ The source reports themselves are not redistributed. The CrowdStrike reports are
 For the same reason we do not publish the full prompts, since they embed the report contents. They can be regenerated exactly from the pinned upstream code and data.
 
 \section{Conclusion}
-On both CyberSOCEval tasks, Claude Sonnet~5.5 and Claude Opus~5.5 reach about 28\% exact-match accuracy on Malware Analysis and about 60\% on Threat Intelligence Reasoning (text input). This is in line with the best model of the original study, not beyond it, and the two models are statistically indistinguishable.
+On both CyberSOCEval tasks, Claude Sonnet~5.5 and Claude Opus~5.5 reach about 28\% exact-match accuracy on Malware Analysis and about 60\% on Threat Intelligence Reasoning (text input). This is in line with the best model of the original study, not beyond it, and we detect no difference between the two models.
 The benchmark remains far from saturated, and newer generations do not automatically improve on it. Both observations support the original authors' view that SOC-style reasoning needs targeted progress.
-A consumer subscription and a small harness are enough to run the full benchmark with the reference scoring code, which lowers the cost of tracking these numbers as models evolve.
+A small harness around Claude Code is enough to run the full benchmark with the reference scoring code (Appendix~\ref{app:subscription}), which lowers the cost of tracking these numbers as models evolve.
 
 \section*{Acknowledgements and use of AI tools}
 We thank the CyberSOCEval authors at Meta and CrowdStrike for releasing the benchmark code and data.
@@ -342,5 +361,16 @@ The models under evaluation are Anthropic products. This creates a potential con
 
 \bibliographystyle{plainnat}
 \bibliography{references}
+
+\appendix
+\section{Running the evaluation on a subscription}
+\label{app:subscription}
+All calls were authenticated with a consumer Claude subscription instead of an API key (Section~\ref{sec:access}).
+The provider reads the subscription rate-limit events that Claude Code emits and pauses until the window resets when 5-hour utilisation reaches 95\% or weekly utilisation reaches 90\%.
+Each model needed \SonnetCalls{} calls. Sonnet consumed \SonnetInTokM{}M input and \SonnetOutTokK{}k output tokens; Opus consumed \OpusInTokM{}M and \OpusOutTokK{}k.
+Median latency was \SonnetMedianLatency{}\,s (Sonnet) and \OpusMedianLatency{}\,s (Opus) per question.
+At list API prices the two runs would have cost about US\$\SonnetListUSD{} and US\$\OpusListUSD. On the subscription there was no marginal cost, but the runs were bounded by usage windows.
+The full Opus run needed several 5-hour usage windows. Both full runs together used about a quarter of the subscription's weekly allowance; this figure includes some unrelated interactive use.
+Model throughput was not the limit: with two parallel workers, each full run took well under an hour of active compute. The binding constraint on a subscription is the usage window.
 
 \end{document}

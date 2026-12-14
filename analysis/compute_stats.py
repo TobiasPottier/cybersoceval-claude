@@ -8,6 +8,8 @@ Writes results/final/summary.json, paper/generated/*.tex
 
 import json
 import math
+import random
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -22,17 +24,44 @@ QUESTIONS = {
 }
 N_TOTAL = {"malware": 609, "intel": 588}
 MODELS = {"sonnet": "Claude Sonnet 5.5", "opus": "Claude Opus 5.5"}
-Z95 = 1.959964
+GOLD_FIELD = {"malware": "correct_options", "intel": "correct_answer"}
+N_BOOTSTRAP = 10_000
+BOOTSTRAP_SEED = 0
 
 
-def wilson(k: int, n: int) -> tuple[float, float]:
-    if n == 0:
-        return (0.0, 0.0)
-    p = k / n
-    denom = 1 + Z95**2 / n
-    centre = (p + Z95**2 / (2 * n)) / denom
-    half = Z95 * math.sqrt(p * (1 - p) / n + Z95**2 / (4 * n**2)) / denom
-    return (centre - half, centre + half)
+def report_of(key: str) -> str:
+    """Question keys start with the report they belong to (sha256 or report_id)."""
+    return key.split("|", 1)[0]
+
+
+def cluster_bootstrap(clusters: list[tuple[float, int]]) -> tuple[float, float]:
+    """95% percentile interval for sum(num)/sum(den), resampling whole reports.
+
+    Questions about the same report are not independent, so reports (not questions)
+    are the resampling unit. Each cluster is (numerator, denominator) for one report.
+    """
+    rng = random.Random(BOOTSTRAP_SEED)
+    stats = []
+    for _ in range(N_BOOTSTRAP):
+        sample = rng.choices(clusters, k=len(clusters))
+        den = sum(d for _, d in sample)
+        stats.append(sum(n for n, _ in sample) / den if den else 0.0)
+    stats.sort()
+    return (stats[int(0.025 * N_BOOTSTRAP)], stats[int(0.975 * N_BOOTSTRAP) - 1])
+
+
+def by_report(items: list[tuple[str, float]]) -> list[tuple[float, int]]:
+    """Group (key, value) pairs into per-report (sum of values, count) clusters."""
+    acc: dict[str, list[float]] = defaultdict(list)
+    for key, value in items:
+        acc[report_of(key)].append(value)
+    return [(sum(v), len(v)) for v in acc.values()]
+
+
+def answers(r: dict) -> tuple[str, ...] | None:
+    """Option letters in the model's last "correct_answers" list, or None if absent."""
+    m = re.findall(r'"correct_answers"\s*:\s*\[([^\]]*)\]', r.get("model_response", ""))
+    return tuple(sorted(set(re.findall(r"[A-J]", m[-1])))) if m else None
 
 
 def mcnemar_exact(b: int, c: int) -> float:
@@ -42,13 +71,6 @@ def mcnemar_exact(b: int, c: int) -> float:
     k = min(b, c)
     tail = sum(math.comb(n, i) for i in range(k + 1)) / 2**n
     return min(1.0, 2 * tail)
-
-
-def two_prop_z(k1: int, n1: int, k2: int, n2: int) -> float:
-    p1, p2, p = k1 / n1, k2 / n2, (k1 + k2) / (n1 + n2)
-    se = math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2))
-    z = (p1 - p2) / se
-    return math.erfc(abs(z) / math.sqrt(2))  # two-sided p-value
 
 
 def qkey(bench: str, rec: dict) -> str:
@@ -87,11 +109,14 @@ def summarize(bench: str, model: str) -> dict:
     judged = load_judged(bench, model)
     keys = all_keys(bench)
     correct = {k: judged.get(k, {}).get("answered_correctly") == "true" for k in keys}
-    parsed = [r for r in judged.values() if r["answered_correctly"] in ("true", "false")]
+    parsed_items = [(k, r) for k, r in judged.items() if r["answered_correctly"] in ("true", "false")]
+    parsed = [r for _, r in parsed_items]
     k_correct = sum(1 for r in parsed if r["answered_correctly"] == "true")
     n_parsed = len(parsed)
     jacc = sum(float(r["score"]) for r in parsed) / n_parsed
-    lo, hi = wilson(k_correct, n_parsed)
+    lo, hi = cluster_bootstrap(
+        by_report([(k, float(r["answered_correctly"] == "true")) for k, r in parsed_items])
+    )
     groups = {}
     fields = ["topic", "difficulty", "attack"] if bench == "malware" else ["source"]
     for f in fields:
@@ -102,13 +127,14 @@ def summarize(bench: str, model: str) -> dict:
         groups[f] = {g: {"correct": c, "n": n, "acc": c / n} for g, (c, n) in acc.items()}
     return {
         "n_questions": len(keys),
+        "n_reports": len({report_of(k) for k in keys}),
         "n_judged": len(judged),
         "n_parsed": n_parsed,
         "n_parse_errors": len(judged) - n_parsed,
         "n_missing": len(keys) - len(judged),
         "correct": k_correct,
         "accuracy": k_correct / n_parsed,
-        "accuracy_ci95": [lo, hi],
+        "accuracy_ci95_cluster_bootstrap": [lo, hi],
         "accuracy_all_items": k_correct / len(keys),
         "mean_jaccard": jacc,
         "groups": groups,
@@ -122,11 +148,8 @@ def paired(bench: str, a: dict, b: dict, ja: dict, jb: dict) -> dict:
     only_a = sum(ca[k] and not cb[k] for k in ca)
     only_b = sum(cb[k] and not ca[k] for k in ca)
     neither = sum(not ca[k] and not cb[k] for k in ca)
-
-    def answers(r):
-        import re
-        m = re.findall(r'"correct_answers"\s*:\s*\[([^\]]*)\]', r.get("model_response", ""))
-        return tuple(sorted(set(re.findall(r"[A-J]", m[-1])))) if m else None
+    # Paired difference in all-items accuracy (unparsed = wrong, as in McNemar).
+    diff_lo, diff_hi = cluster_bootstrap(by_report([(k, float(ca[k]) - float(cb[k])) for k in ca]))
 
     common = [k for k in ja if k in jb]
     same = sum(answers(ja[k]) is not None and answers(ja[k]) == answers(jb[k]) for k in common)
@@ -136,17 +159,66 @@ def paired(bench: str, a: dict, b: dict, ja: dict, jb: dict) -> dict:
         "only_opus": only_b,
         "neither": neither,
         "mcnemar_p": mcnemar_exact(only_a, only_b),
+        "diff_sonnet_minus_opus": (only_a - only_b) / len(ca),
+        "diff_ci95_cluster_bootstrap": [diff_lo, diff_hi],
         "identical_answer_sets": same,
         "n_common": len(common),
     }
+
+
+def error_patterns(bench: str, judged: dict[str, dict]) -> dict:
+    """How parsed answer sets relate to the answer key (exact, superset, subset, mixed)."""
+    counts = {"exact": 0, "superset": 0, "subset": 0, "mixed": 0, "off_by_one": 0}
+    n_pred = n_gold = n = mismatch = 0
+    for r in judged.values():
+        pred = answers(r)
+        if r["answered_correctly"] not in ("true", "false") or pred is None:
+            continue
+        p, g = set(pred), set(r[GOLD_FIELD[bench]])
+        mismatch += (p == g) != (r["answered_correctly"] == "true")
+        kind = "exact" if p == g else "superset" if p > g else "subset" if p < g else "mixed"
+        counts = {**counts, kind: counts[kind] + 1, "off_by_one": counts["off_by_one"] + (len(p ^ g) == 1)}
+        n, n_pred, n_gold = n + 1, n_pred + len(p), n_gold + len(g)
+    if mismatch:
+        raise ValueError(f"{bench}: {mismatch} answers disagree with the reference scorer")
+    errors = n - counts["exact"]
+    return {
+        "n": n,
+        **{k: v / n for k, v in counts.items()},
+        "off_by_one_share_of_errors": counts["off_by_one"] / errors,
+        "mixed_share_of_errors": counts["mixed"] / errors,
+        "mean_options_chosen": n_pred / n,
+        "mean_options_in_key": n_gold / n,
+    }
+
+
+def table_errors(E: dict) -> str:
+    cols = [E[b][m] for b in ("malware", "intel") for m in MODELS]
+    rows = [
+        ("Exact match", "exact"),
+        ("Strict superset of key (extra options only)", "superset"),
+        ("Strict subset of key (missing options only)", "subset"),
+        ("Mixed (missing and extra options)", "mixed"),
+        ("Off by exactly one option", "off_by_one"),
+    ]
+    out = [f"{label} & " + " & ".join(pct(c[k]) for c in cols) + " \\\\" for label, k in rows]
+    out.append("\\midrule")
+    for label, k in (("Mean options chosen", "mean_options_chosen"), ("Mean options in key", "mean_options_in_key")):
+        out.append(f"{label} & " + " & ".join(f"{c[k]:.2f}" for c in cols) + " \\\\")
+    return "\n".join(out) + "\n"
 
 
 def pct(x: float, d: int = 1) -> str:
     return f"{100 * x:.{d}f}"
 
 
+def signed(x: float) -> str:
+    """Percentage-point value with a typeset minus sign for LaTeX text."""
+    return pct(x).replace("-", "$-$")
+
+
 def ci(s: dict) -> str:
-    lo, hi = s["accuracy_ci95"]
+    lo, hi = s["accuracy_ci95_cluster_bootstrap"]
     return f"[{pct(lo)}, {pct(hi)}]"
 
 
@@ -243,7 +315,7 @@ def table_source(S: dict) -> str:
     return "\n".join(rows) + "\n"
 
 
-def macros(S: dict, P: dict, U: dict, Z: dict) -> str:
+def macros(S: dict, P: dict, U: dict, E: dict) -> str:
     out = []
 
     def m(name, val):
@@ -254,8 +326,16 @@ def macros(S: dict, P: dict, U: dict, Z: dict) -> str:
             s = S[bench][model]
             m(f"{M}{B}Acc", pct(s["accuracy"]))
             m(f"{M}{B}AccAll", pct(s["accuracy_all_items"]))
-            m(f"{M}{B}Lo", pct(s["accuracy_ci95"][0]))
-            m(f"{M}{B}Hi", pct(s["accuracy_ci95"][1]))
+            m(f"{M}{B}Lo", pct(s["accuracy_ci95_cluster_bootstrap"][0]))
+            m(f"{M}{B}Hi", pct(s["accuracy_ci95_cluster_bootstrap"][1]))
+            e = E[bench][model]
+            m(f"{M}{B}Superset", pct(e["superset"], 0))
+            m(f"{M}{B}Subset", pct(e["subset"], 0))
+            m(f"{M}{B}Mixed", pct(e["mixed"], 0))
+            m(f"{M}{B}OffByOneErr", pct(e["off_by_one_share_of_errors"], 0))
+            m(f"{M}{B}MixedErr", pct(e["mixed_share_of_errors"], 0))
+            m(f"{M}{B}Chosen", f"{e['mean_options_chosen']:.2f}")
+            m(f"{M}{B}KeySize", f"{e['mean_options_in_key']:.2f}")
             m(f"{M}{B}Jac", f"{s['mean_jaccard']:.3f}")
             m(f"{M}{B}N", s["n_parsed"])
             m(f"{M}{B}ParseErr", s["n_parse_errors"])
@@ -267,6 +347,10 @@ def macros(S: dict, P: dict, U: dict, Z: dict) -> str:
         m(f"{B}Neither", p["neither"])
         m(f"{B}McNemarP", f"{p['mcnemar_p']:.2f}")
         m(f"{B}SameAns", pct(p["identical_answer_sets"] / p["n_common"]))
+        m(f"{B}Diff", signed(p["diff_sonnet_minus_opus"]))
+        m(f"{B}DiffLo", signed(p["diff_ci95_cluster_bootstrap"][0]))
+        m(f"{B}DiffHi", signed(p["diff_ci95_cluster_bootstrap"][1]))
+        m(f"{B}Reports", S[bench]["sonnet"]["n_reports"])
     for model, M in (("sonnet", "Sonnet"), ("opus", "Opus")):
         u = U[model]
         m(f"{M}Calls", f"{u['calls']:,}".replace(",", "{,}"))
@@ -277,7 +361,6 @@ def macros(S: dict, P: dict, U: dict, Z: dict) -> str:
         m(f"{M}MedianOut", f"{u['median_output_tokens']:.0f}")
         m(f"{M}MedianLatency", f"{u['median_latency_s']:.1f}")
         m(f"{M}ListUSD", f"{u['list_price_usd']:.0f}")
-        m(f"{M}VsClaudeThreeSevenP", f"{Z[model]:.3f}")
     return "\n".join(out) + "\n"
 
 
@@ -285,13 +368,10 @@ def main() -> None:
     S = {b: {m: summarize(b, m) for m in MODELS} for b in ("malware", "intel")}
     J = {b: {m: load_judged(b, m) for m in MODELS} for b in ("malware", "intel")}
     P = {b: paired(b, S[b]["sonnet"], S[b]["opus"], J[b]["sonnet"], J[b]["opus"]) for b in S}
+    E = {b: {m: error_patterns(b, J[b][m]) for m in MODELS} for b in J}
     U = json.loads((FINAL / "usage_summary.json").read_text())
-    c37 = ref.MALWARE_FULL["claude-3-7-sonnet"]
-    Z = {
-        m: two_prop_z(S["malware"][m]["correct"], S["malware"][m]["n_parsed"], round(c37["acc"] / 100 * c37["n"]), c37["n"])
-        for m in MODELS
-    }
-    write("macros.tex", macros(S, P, U, Z))
+    write("macros.tex", macros(S, P, U, E))
+    write("tab_errors.tex", table_errors(E))
     write("tab_overall.tex", table_overall(S))
     write("tab_malware_compare.tex", table_malware_compare(S))
     write("tab_intel_compare.tex", table_intel_compare(S))
@@ -299,7 +379,7 @@ def main() -> None:
     write("tab_family_difficulty.tex", table_family_difficulty(S))
     write("tab_source.tex", table_source(S))
     public = {b: {m: {k: v for k, v in s.items() if not k.startswith("_")} for m, s in S[b].items()} for b in S}
-    summary = {"results": public, "paired_sonnet_vs_opus": P, "malware_vs_claude37_full_pvalue": Z}
+    summary = {"results": public, "paired_sonnet_vs_opus": P, "error_patterns": E}
     (FINAL / "summary.json").write_text(json.dumps(summary, indent=2))
     for b in S:
         for m in MODELS:
@@ -307,7 +387,7 @@ def main() -> None:
             print(f"{b:8s} {m:7s} acc {pct(s['accuracy'])} {ci(s)} jacc {s['mean_jaccard']:.3f} "
                   f"n={s['n_parsed']} parse_err={s['n_parse_errors']} missing={s['n_missing']}")
         print(f"{b:8s} paired: {P[b]}")
-    print("p vs claude-3.7 (full):", Z)
+    print("error patterns:", json.dumps(E, indent=1))
 
 
 if __name__ == "__main__":

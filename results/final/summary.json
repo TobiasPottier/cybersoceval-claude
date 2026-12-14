@@ -3,15 +3,16 @@
     "malware": {
       "sonnet": {
         "n_questions": 609,
+        "n_reports": 175,
         "n_judged": 609,
         "n_parsed": 608,
         "n_parse_errors": 1,
         "n_missing": 0,
         "correct": 172,
         "accuracy": 0.28289473684210525,
-        "accuracy_ci95": [
-          0.24854296674015705,
-          0.31997270644958836
+        "accuracy_ci95_cluster_bootstrap": [
+          0.2463295269168026,
+          0.3202614379084967
         ],
         "accuracy_all_items": 0.2824302134646962,
         "mean_jaccard": 0.557671522556391,
@@ -106,15 +107,16 @@
       },
       "opus": {
         "n_questions": 609,
+        "n_reports": 175,
         "n_judged": 609,
         "n_parsed": 608,
         "n_parse_errors": 1,
         "n_missing": 0,
         "correct": 170,
         "accuracy": 0.27960526315789475,
-        "accuracy_ci95": [
-          0.2454000715803148,
-          0.31657796029412383
+        "accuracy_ci95_cluster_bootstrap": [
+          0.24261275272161742,
+          0.31833910034602075
         ],
         "accuracy_all_items": 0.2791461412151067,
         "mean_jaccard": 0.5586211622807017,
@@ -211,15 +213,16 @@
     "intel": {
       "sonnet": {
         "n_questions": 588,
+        "n_reports": 45,
         "n_judged": 587,
         "n_parsed": 587,
         "n_parse_errors": 0,
         "n_missing": 1,
         "correct": 351,
         "accuracy": 0.5979557069846678,
-        "accuracy_ci95": [
-          0.55777848943882,
-          0.636859172274598
+        "accuracy_ci95_cluster_bootstrap": [
+          0.5472636815920398,
+          0.6466275659824047
         ],
         "accuracy_all_items": 0.5969387755102041,
         "mean_jaccard": 0.7486655309483248,
@@ -250,15 +253,16 @@
       },
       "opus": {
         "n_questions": 588,
+        "n_reports": 45,
         "n_judged": 588,
         "n_parsed": 588,
         "n_parse_errors": 0,
         "n_missing": 0,
         "correct": 352,
         "accuracy": 0.5986394557823129,
-        "accuracy_ci95": [
-          0.5585032757038517,
-          0.637495159788086
+        "accuracy_ci95_cluster_bootstrap": [
+          0.5462328767123288,
+          0.6470588235294118
         ],
         "accuracy_all_items": 0.5986394557823129,
         "mean_jaccard": 0.747704081632653,
@@ -296,6 +300,11 @@
       "only_opus": 14,
       "neither": 423,
       "mcnemar_p": 0.855535551905632,
+      "diff_sonnet_minus_opus": 0.003284072249589491,
+      "diff_ci95_cluster_bootstrap": [
+        -0.014240506329113924,
+        0.020766773162939296
+      ],
       "identical_answer_sets": 511,
       "n_common": 609
     },
@@ -305,12 +314,67 @@
       "only_opus": 12,
       "neither": 225,
       "mcnemar_p": 1.0,
+      "diff_sonnet_minus_opus": -0.0017006802721088435,
+      "diff_ci95_cluster_bootstrap": [
+        -0.0196078431372549,
+        0.015410958904109588
+      ],
       "identical_answer_sets": 534,
       "n_common": 587
     }
   },
-  "malware_vs_claude37_full_pvalue": {
-    "sonnet": 0.05173733905767437,
-    "opus": 0.03834636936982804
+  "error_patterns": {
+    "malware": {
+      "sonnet": {
+        "n": 608,
+        "exact": 0.28289473684210525,
+        "superset": 0.3717105263157895,
+        "subset": 0.11677631578947369,
+        "mixed": 0.22861842105263158,
+        "off_by_one": 0.21875,
+        "off_by_one_share_of_errors": 0.30504587155963303,
+        "mixed_share_of_errors": 0.31880733944954126,
+        "mean_options_chosen": 3.3223684210526314,
+        "mean_options_in_key": 2.3733552631578947
+      },
+      "opus": {
+        "n": 608,
+        "exact": 0.27960526315789475,
+        "superset": 0.3815789473684211,
+        "subset": 0.11348684210526316,
+        "mixed": 0.22532894736842105,
+        "off_by_one": 0.22697368421052633,
+        "off_by_one_share_of_errors": 0.3150684931506849,
+        "mixed_share_of_errors": 0.3127853881278539,
+        "mean_options_chosen": 3.330592105263158,
+        "mean_options_in_key": 2.3717105263157894
+      }
+    },
+    "intel": {
+      "sonnet": {
+        "n": 587,
+        "exact": 0.5979557069846678,
+        "superset": 0.07325383304940375,
+        "subset": 0.05281090289608177,
+        "mixed": 0.27597955706984667,
+        "off_by_one": 0.09369676320272573,
+        "off_by_one_share_of_errors": 0.2330508474576271,
+        "mixed_share_of_errors": 0.6864406779661016,
+        "mean_options_chosen": 1.948892674616695,
+        "mean_options_in_key": 1.928449744463373
+      },
+      "opus": {
+        "n": 588,
+        "exact": 0.5986394557823129,
+        "superset": 0.07653061224489796,
+        "subset": 0.04931972789115646,
+        "mixed": 0.2755102040816326,
+        "off_by_one": 0.09013605442176871,
+        "off_by_one_share_of_errors": 0.2245762711864407,
+        "mixed_share_of_errors": 0.6864406779661016,
+        "mean_options_chosen": 1.9608843537414966,
+        "mean_options_in_key": 1.9285714285714286
+      }
+    }
   }
 }
